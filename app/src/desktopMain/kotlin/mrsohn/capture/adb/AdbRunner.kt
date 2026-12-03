@@ -3,11 +3,9 @@ package mrsohn.capture.adb
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.File
-import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.zip.ZipFile
 
 class AdbRunner(private val customAdbPath: String? = null) {
 
@@ -46,80 +44,24 @@ class AdbRunner(private val customAdbPath: String? = null) {
             if (adb.exists()) return adb.absolutePath
         }
 
-        // 3. 현재 실행 폴더 내 platform-tools 확인
+        // 3. 설치 파일에 포함된 platform-tools 확인 (compose.application.resources.dir/platform-tools)
+        val bundledAdb = findBundledAdb()
+        if (bundledAdb != null) return bundledAdb
+
+        // 4. 현재 실행 폴더 내 platform-tools 확인
         val localAdb = File("platform-tools/$adbExecutableName")
         if (localAdb.exists()) return localAdb.absolutePath
-
-        // 4. 내장 ZIP 파일에서 압축 해제 시도
-        val extractedAdb = extractAdbFromZip()
-        if (extractedAdb != null) return extractedAdb
 
         return adbExecutableName
     }
 
-    private fun extractAdbFromZip(): String? {
-        val os = System.getProperty("os.name").lowercase()
-        val osSubDir = if (os.contains("win")) "windows" else "macos"
-        val zipName = if (os.contains("win")) "platform-tools-win.zip" else "platform-tools-mac.zip"
-
-        // Compose Desktop에서 리소스 디렉토리 찾기
-        val resDir = System.getProperty("compose.application.resources.dir")?.let { File(it) }
-            ?: File("../sdk/$osSubDir") // 개발 환경용 경로
-        
-        val zipFile = File(resDir, zipName)
-        if (!zipFile.exists()) {
-            // 다른 개발 환경용 경로 시도 (프로젝트 루트 기준)
-            val devZipFile = File("sdk/$osSubDir", zipName)
-            if (!devZipFile.exists()) return null
-            else return extractZip(devZipFile)
-        }
-
-        return extractZip(zipFile)
-    }
-
-    private fun extractZip(zipFile: File): String? {
-        val os = System.getProperty("os.name").lowercase()
-        val extractDir = getExtractDir()
-        if (!extractDir.exists()) extractDir.mkdirs()
-
-        val adbFile = File(extractDir, "platform-tools/$adbExecutableName")
-        // 이미 압축 해제되어 있다면 해당 경로 반환
-        if (adbFile.exists()) return adbFile.absolutePath
-
-        try {
-            ZipFile(zipFile).use { zip ->
-                zip.entries().asSequence().forEach { entry ->
-                    val outFile = File(extractDir, entry.name)
-                    if (entry.isDirectory) {
-                        outFile.mkdirs()
-                    } else {
-                        outFile.parentFile.mkdirs()
-                        zip.getInputStream(entry).use { input ->
-                            FileOutputStream(outFile).use { output ->
-                                input.copyTo(output)
-                            }
-                        }
-                        // 실행 권한 설정 (Windows 제외)
-                        if (!os.contains("win")) {
-                            outFile.setExecutable(true)
-                        }
-                    }
-                }
-            }
-            if (adbFile.exists()) return adbFile.absolutePath
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        return null
-    }
-
-    private fun getExtractDir(): File {
-        val os = System.getProperty("os.name").lowercase()
-        return if (os.contains("win")) {
-            File(System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home"), "MrSohnCapture/adb")
-        } else {
-            File(System.getProperty("user.home"), "Library/Application Support/MrSohnCapture/adb")
-        }
+    private fun findBundledAdb(): String? {
+        val resDir = System.getProperty("compose.application.resources.dir")?.let { File(it) } ?: return null
+        val adbFile = File(resDir, "platform-tools/$adbExecutableName")
+        if (!adbFile.exists()) return null
+        // 패키징 과정에서 실행 권한이 빠진 경우 대비 (macOS/Linux)
+        if (!adbFile.canExecute()) adbFile.setExecutable(true)
+        return adbFile.absolutePath
     }
 
     fun isAdbAvailable(): Boolean {
