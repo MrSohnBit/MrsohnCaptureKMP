@@ -69,7 +69,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Deb
             )
             packageName = "MrSohnCapture"
-            packageVersion = "1.0.13"
+            packageVersion = "1.0.14"
 
             windows {
                 shortcut = true
