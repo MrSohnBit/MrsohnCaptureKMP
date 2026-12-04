@@ -183,7 +183,8 @@ fun MrSohnCaptureApp(
     // 자동 ADB 경로 설정 및 저장
     LaunchedEffect(Unit) {
         if (adbPath.isBlank()) {
-            val autoPath = adbRunner.adbPath
+            // 첫 실행 시 공통 경로로 platform-tools 복사가 일어날 수 있으므로 IO 스레드에서 처리
+            val autoPath = withContext(Dispatchers.IO) { adbRunner.adbPath }
             if (File(autoPath).exists()) {
                 adbPath = autoPath
                 onSettingsChanged(autoPath, savePath)

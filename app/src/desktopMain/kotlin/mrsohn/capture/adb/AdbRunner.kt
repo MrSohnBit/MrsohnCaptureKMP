@@ -9,9 +9,7 @@ import java.util.Locale
 
 class AdbRunner(private val customAdbPath: String? = null) {
 
-    private val adbExecutableName: String by lazy {
-        if (System.getProperty("os.name").lowercase().contains("win")) "adb.exe" else "adb"
-    }
+    private val adbExecutableName: String get() = PlatformTools.adbName
 
     val adbPath: String by lazy {
         if (!customAdbPath.isNullOrBlank()) {
@@ -25,43 +23,8 @@ class AdbRunner(private val customAdbPath: String? = null) {
                 return@lazy adbFile.absolutePath
             }
         }
-        findAdbPath()
-    }
-
-    private fun findAdbPath(): String {
-        // 1. 기본 OS별 경로 확인
-        val home = System.getProperty("user.home")
-        val macDefaultAdb = File(home, "Library/Android/sdk/platform-tools/$adbExecutableName")
-        if (macDefaultAdb.exists()) return macDefaultAdb.absolutePath
-
-        val winDefaultAdb = File(System.getenv("LOCALAPPDATA") ?: "", "Android/Sdk/platform-tools/adb.exe")
-        if (winDefaultAdb.exists()) return winDefaultAdb.absolutePath
-
-        // 2. 환경 변수 확인
-        val sdkRoot = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
-        if (sdkRoot != null) {
-            val adb = File(sdkRoot, "platform-tools/$adbExecutableName")
-            if (adb.exists()) return adb.absolutePath
-        }
-
-        // 3. 설치 파일에 포함된 platform-tools 확인 (compose.application.resources.dir/platform-tools)
-        val bundledAdb = findBundledAdb()
-        if (bundledAdb != null) return bundledAdb
-
-        // 4. 현재 실행 폴더 내 platform-tools 확인
-        val localAdb = File("platform-tools/$adbExecutableName")
-        if (localAdb.exists()) return localAdb.absolutePath
-
-        return adbExecutableName
-    }
-
-    private fun findBundledAdb(): String? {
-        val resDir = System.getProperty("compose.application.resources.dir")?.let { File(it) } ?: return null
-        val adbFile = File(resDir, "platform-tools/$adbExecutableName")
-        if (!adbFile.exists()) return null
-        // 패키징 과정에서 실행 권한이 빠진 경우 대비 (macOS/Linux)
-        if (!adbFile.canExecute()) adbFile.setExecutable(true)
-        return adbFile.absolutePath
+        // SDK → 공통 경로(MrSohn/platform-tools) 순. 둘 다 없으면 PATH 의 adb 시도
+        PlatformTools.findAdb() ?: adbExecutableName
     }
 
     fun isAdbAvailable(): Boolean {
